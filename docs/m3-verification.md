@@ -67,7 +67,7 @@ Diagnostic runs that failed or timed out while the StoreKitTest cases were being
 | Four pools and priority preserved | **PASS** | SIGNED FIXTURES | journey spends CONSUMABLE after an Apple purchase; refund test keeps CONSUMABLE |
 | Sandbox vs Production refused on mismatch | **PASS** | SIGNED FIXTURES | unit + API |
 | Credentials from server env only | **PASS** | — | `config.ts`; diff scan clean (§5) |
-| Real Apple server integration | **BLOCKED** | APPLE SANDBOX | B-001..B-004 (`docs/decisions.md`) |
+| Real Apple server integration | ~~BLOCKED (2026-11-19)~~ → **PASS** | APPLE SANDBOX | real Sandbox purchases and App Store Server API verified §8, §9, §13 |
 
 ### C. Server API and Notifications V2
 | Requirement | Status | Env | Evidence |
@@ -81,7 +81,7 @@ Diagnostic runs that failed or timed out while the StoreKitTest cases were being
 | Order cannot restore a revoked entitlement or double-grant | **PASS** | SIGNED FIXTURES | API refund test + unit |
 | Reconciliation via App Store Server API | **PASS** (logic, fake API) / **PASS** (real API, 2026-11-24) | SIGNED FIXTURES / APPLE SANDBOX | integration: missed renewal recovered, forged history entry rejected, rerun no-op. Real Sandbox: 10 missed renewals imported, no credits for ended periods, rerun no-op (§8). F-M3-01..03 fixed: fixture-verified and real-Sandbox-verified (§9) |
 | Public endpoint, no origin trust, no backdoors | **PASS** | — | Apple-mode route table test (no mock/seed/grant/time/admin routes; no mock mutations) |
-| Real delivery from Apple | **BLOCKED** | APPLE SANDBOX | no public HTTPS endpoint, no App Store Connect access (B-003) |
+| Real delivery from Apple | ~~BLOCKED (2026-11-19)~~ → **PASS** | APPLE SANDBOX | isolated gateway + Quick Tunnel: TEST (§11a, §14) and lifecycle notifications V2 (§13, §15) |
 
 ### D. Subscription and trial semantics
 | Requirement | Status | Env | Evidence |
@@ -119,11 +119,11 @@ Diagnostic runs that failed or timed out while the StoreKitTest cases were being
 ### G. App Store Connect, Sandbox, TestFlight
 | Requirement | Status | Evidence / next action |
 |---|---|---|
-| Team, App Store Connect app | **BLOCKED** | 0 signing identities, no profiles, no Xcode account, no `DEVELOPMENT_TEAM` (B-001, B-002) |
+| Team, App Store Connect app | ~~BLOCKED (2026-11-19)~~ → **PASS** | owner set up the team, app record, products, agreements and Sandbox tester (§8, §13) |
 | Bundle id, capabilities, product catalog | **Proposed** | `dev.monetalab.qa.MonetaLab`, In-App Purchase, D-039 catalog |
 | Owner checklist | **PASS** | [`docs/m3-apple-setup.md`](m3-apple-setup.md) |
 | No uploads / account changes / agreements / credentials | **PASS** | none performed |
-| Signed build and TestFlight | **BLOCKED** | B-005. No claim that a TestFlight build exists |
+| Signed build and TestFlight | ~~BLOCKED (2026-11-19)~~ → **PASS** (build 0.1.0 (1) validated, uploaded, installed via internal TestFlight) | §15 |
 
 ### H. QA automation
 | Requirement | Status | Evidence |
@@ -136,7 +136,7 @@ Diagnostic runs that failed or timed out while the StoreKitTest cases were being
 | Negative scenarios listed in the brief | **PASS** | unsigned, wrong bundle, wrong product, Sandbox/Production mismatch, expired certificate, forged signature, wrong account, replay, out-of-order, concurrent fulfillment |
 | Full journey purchase → verification → grant → paywall dismissal → explicit confirmation | **PASS** (API: 402 → verified purchase → explicit operation; iOS: M1/M2 paywall journeys in MOCK) / **NOT VERIFIED** (one UI journey in StoreKit mode) | |
 | Deterministic, no live Apple account needed | **PASS** | per-run test CA |
-| CI job extended, name stable | **PASS locally / NOT VERIFIED on GitHub** | `api-db-regression` unchanged name; Apple specs run in the same job with no secrets |
+| CI job extended, name stable | **PASS** (GitHub Actions run 45692674997 on PR #4, `c7a2dba`) | `api-db-regression` unchanged name; Apple specs run in the same job with no secrets |
 | iOS CI job | **NOT ADDED** | no verified macOS runner with Xcode 27.2; the UI journey needs the backend; documented (D-047) |
 
 ## 3. Mutation checks (each applied to the file, the target suite run, the file restored from a backup)
@@ -183,7 +183,7 @@ Test-design corrections made during the run (none weakens an assertion):
 `local-evidence/m3-2026-11-19/`: iOS result bundles (unit and full runs), StoreKitTest logs, backend logs, the exported Xcode JWS check output, and `MANIFEST.md` with every bundle's `xcresulttool` summary. Not committed.
 
 ## 7. Known risks and limitations
-- **Notification delivery and TestFlight are still BLOCKED** (no public HTTPS endpoint; no upload approved). Sandbox purchases and the App Store Server API were exercised on 2026-11-24 (§8); the matrix rows above that predate it still describe the fixture evidence.
+- ~~Notification delivery and TestFlight are still BLOCKED~~ (2026-11-19): both resolved later — notifications §11a/§13/§14, TestFlight §15.
 - **Assumption not verified with Apple:** a renewal transaction's `purchaseDate` equals the start of its period (and is never meaningfully in the future). If Apple signs renewals earlier, they are refused with 409 and retried until effective (D-041).
 - `offerDiscountType` must say `FREE_TRIAL` to fund the trial; payloads without it fund nothing (conservative).
 - Purchases made outside the app without MonetaLab's token can't be claimed until an account-linking policy exists (PRD #7).
@@ -207,7 +207,7 @@ Physical iPhone 17e (Debug build, team K77523YT8C), Sandbox tester, backend `BIL
 | Balance = ledger sum, every bucket | **PASS** | before and after both runs |
 | Re-run is a no-op | **PASS** | run 2: `IGNORED_DUPLICATE_TRANSACTION` ×48, `ALREADY_FULFILLED` ×12; database snapshot identical to run 1 |
 | Renewal `purchaseDate` = start of period (D-041 assumption) | **Observed** | each renewal started at (or 1 s–60 s after) the previous `expiresDate` |
-| Notifications V2 delivered by Apple | **BLOCKED** | no public HTTPS endpoint |
+| Notifications V2 delivered by Apple | ~~BLOCKED~~ → **PASS** | delivered through the isolated gateway (§11a, §13, §14, §15) |
 
 Apple reported the subscription expired (status 2, auto-renew off) after the Sandbox limit of 12 renewals; the last period ended 14:22:12 UTC, before reconciliation ran.
 
@@ -270,7 +270,7 @@ Code: `src/http/rate-limit.ts`, `src/billing/apple/routes.ts` (`registerAppleNot
 | Rate limiting | **PASS** | SIGNED FIXTURES | per client (X-Forwarded-For from the local tunnel) and global; 429 + Retry-After; applied before parsing/verification |
 | Replay protection | **PASS** | SIGNED FIXTURES | same notificationUUID → `DUPLICATE`, one row; future-dated (> 5 min) and > 7-day-old notifications → 400 after verification; 3-day Apple retry still accepted |
 | Idempotency / out-of-order / immutable ledger | **PASS** | SIGNED FIXTURES | via the gateway: SUBSCRIBED grants once, duplicate and older DID_RENEW change nothing; existing API suite (171) unchanged |
-| Test-notification flow (request + status + verify + DB check) | **PASS** (logic, fake API) / **NOT VERIFIED** (Apple) | SIGNED FIXTURES | verdicts DELIVERED_AND_RECORDED / DELIVERED_NOT_RECORDED / NOT_DELIVERED / NO_ATTEMPT_YET / PAYLOAD_NOT_VERIFIED; no JWS or token in output |
+| Test-notification flow (request + status + verify + DB check) | **PASS** (logic, fake API) / **PASS** (Apple, §11a and §14) | SIGNED FIXTURES | verdicts DELIVERED_AND_RECORDED / DELIVERED_NOT_RECORDED / NOT_DELIVERED / NO_ATTEMPT_YET / PAYLOAD_NOT_VERIFIED; no JWS or token in output |
 | Real Apple delivery (TEST notification) | **PASS** (2026-11-25) | APPLE SANDBOX | see §11a |
 
 Mutation checks: removing the signedDate window, the rate-limit hook, or adding a `/health` route to the gateway each failed the gateway suite. Automated results: unit **160/160**, integration **118/118**, API **171/171** (2 runs), typecheck clean, `npm audit --omit=dev` 0. iOS not re-run (no iOS change).
@@ -290,7 +290,7 @@ Gateway on 127.0.0.1:3100 behind a temporary Cloudflare Quick Tunnel (`cloudflar
 | No billing effect | before/after identical: apple_transactions 15, periods 12, ledger 9 rows (unchanged ids/deltas), analytics 13, purchases 3; balances SUBSCRIPTION 0 / CONSUMABLE 21,800; subscription row unchanged (EXPIRED, Apple EXPIRED) |
 | Teardown | tunnel and gateway stopped; public URL returns 530; port 3100 closed |
 
-Notification **version: NOT VERIFIED for regular notifications.** App Store Connect showed no version selector. The TEST payload is V2 (`version 2.0`, signedPayload), but Apple's test notification is a V2 App Store Server API feature, so it does not prove which version regular notifications use. A V1 notification (unsigned JSON body without `signedPayload`) would be refused by the endpoint with 400 `VALIDATION_ERROR`; proof needs one real event (e.g. a Sandbox purchase or renewal) received as `version 2.0` while the URL is configured, or Apple's Get Notification History for it.
+Notification **version (as of 2026-11-25 morning): NOT VERIFIED for regular notifications** — superseded the same day: every real lifecycle notification (SUBSCRIBED, DID_CHANGE_RENEWAL_PREF, DID_CHANGE_RENEWAL_STATUS, DID_RENEW, EXPIRED, ONE_TIME_CHARGE) arrived signed with `version 2.0` (§13, §15). App Store Connect showed no version selector. The TEST payload is V2 (`version 2.0`, signedPayload), but Apple's test notification is a V2 App Store Server API feature, so it does not prove which version regular notifications use. A V1 notification (unsigned JSON body without `signedPayload`) would be refused by the endpoint with 400 `VALIDATION_ERROR`; proof needs one real event (e.g. a Sandbox purchase or renewal) received as `version 2.0` while the URL is configured, or Apple's Get Notification History for it.
 
 ## 12. Plan transitions, TestFlight profile and preflight (2026-11-25)
 **Expected behavior (PRD §2.1, SUB-01..06; D-041..D-046) — automated, SIGNED FIXTURES:** integration test `[BR][SUB-02..06] full plan ladder via the app path` (controlled clock, one purchase chain):
@@ -330,7 +330,7 @@ Physical iPhone 17e, Debug build, Sandbox tester, Sandbox renewal rate ≈ 10 mi
 | MT-07 | Renewal into Premium | DID_RENEW **refused 409** (UNSUCCESSFUL, 40 s early) | CLIENT, 9.5 min late | RENEWED_DOWNGRADED (−12,000 PERIOD_ENDED, +6,000) | **PASS (credits) / FAIL (notification delivery) → F-M3-04** |
 | — | Further renewals 14:04:31, 14:14:31 | DID_RENEW **refused 409** (19-44 s early) | CLIENT (14:04:31); NOTIFICATION via DID_CHANGE_RENEWAL_STATUS (14:14:31) | RENEWED (+6,000 each) | F-M3-04 |
 | MT-08/09 | Cancel auto-renew | DID_CHANGE_RENEWAL_STATUS/AUTO_RENEW_DISABLED (SUCCESS) | NOTIFICATION (recovered the missed 14:14:31 renewal) | RENEWED + AUTO_RENEW_DISABLED; auto-renew off (MonetaLab and Apple) | **PASS** |
-| MT-10 (expiry) | Period end 14:24:31 | EXPIRED/VOLUNTARY (SUCCESS) | NOTIFICATION | EXPIRED (−6,000 PERIOD_ENDED) | **PASS (server); device check pending** |
+| MT-10 (expiry) | Period end 14:24:31 | EXPIRED/VOLUNTARY (SUCCESS) | NOTIFICATION | EXPIRED (−6,000 PERIOD_ENDED) | **PASS (server)**; device view of this expiry not separately captured (expired UI covered by MT-01) |
 
 Consumable credits stayed 21,800 throughout; balance = SUM(ledger) after every step; no grant was ever made before its period started. Apple's notification history (read-only API) for 13:32-14:24 UTC: 10 notifications; 6 SUCCESS; the 4 DID_RENEW (`3d64d7e2`, `50281230`, `dfa20565`, `096f3df4`) UNSUCCESSFUL_HTTP_RESPONSE_CODE, not yet retried by Apple at 14:38. Their transactions are all in the database (recovered by the app or by a later notification); the notification rows themselves are not, until Apple retries (now after the period start, so a retry is accepted as a duplicate).
 
@@ -363,4 +363,42 @@ Consumable credits stayed 21,800 throughout; balance = SUM(ledger) after every s
 | State after | subscription EXPIRED (Apple EXPIRED, auto-renew false); SUBSCRIPTION 0, CONSUMABLE 21,800; balance = SUM(ledger) for every bucket |
 
   Result: **PASS (observed)**. Limitation: the client-sync audit stores only a SHA-256 of the signed transaction (no payload), so the 11 re-delivered transactions are proven distinct and duplicates but are not named by transaction id; follow-up **F-M3-05**: **resolved in code (2026-11-25)** — the client-sync audit now also stores the verified, non-secret `environment`, `transactionId`, `originalTransactionId` and `productId` (no migration: `request` is JSONB; event key unchanged); regression test `[BR][F-M3-05]` in `m3-scheduled-renewals`. The MT-12 rows above were written before the fix. Fixture coverage of the same rule (separate, SIGNED FIXTURES): duplicate notification, second notification and app delivery before/after the start (`m3-scheduled-renewals`), restore with the same Apple ID (`[BR][SUB-02..06]` ladder), CR-03 concurrent deliveries (API).
+
+## 14. Gate A1 restored and Sandbox test notification re-verified (2026-11-29, APPLE SANDBOX)
+Both Quick Tunnels from 2026-11-26 had lost their Cloudflare connection at ~15:34 UTC (Mac idle/sleep; hostnames no longer resolvable). Owner-approved restore: the two stale processes stopped, new Quick Tunnels to `127.0.0.1:3100` (notification gateway) and `127.0.0.1:3200` (TestFlight API, `API_EXPOSURE=tunnel`), `caffeinate` tied to both; services unchanged (commit `c7a2dba`). A1 checks re-run over HTTPS: notification tunnel serves only the gateway (11 unrelated paths 404; forged/malformed 400); TestFlight API: 12 development/mock/reward routes 404, auth 401/200, sign-in + wallet + Apple account + subscription over HTTPS (session revoked afterwards), ads `ADS_UNAVAILABLE`, `/auth` rate limit 429 with Retry-After unaffected by spoofed X-Forwarded-For; ports 3100/3200 loopback-only; the two tunnels isolated.
+
+Owner saved the new Sandbox Server URL. `npm run apple:test-notification`: attempts at 12:02:46 and ~12:05 UTC returned `UNSUCCESSFUL_HTTP_RESPONSE_CODE` with **no request reaching the gateway** (Apple still delivering to the previous URL); attempt 3 at 12:07:21 UTC **SUCCESS** → gateway `200` (532 ms) → verified TEST, version 2.0, Sandbox, `c92e4e67-2261-41d8-9a19-c49dceda48e4` stored `RECORDED` → verdict **DELIVERED_AND_RECORDED**. Database: only that notification row added; ledger, balances, subscriptions and periods unchanged. Build 0.1.0 (1) re-archived locally with the new HTTPS API URL (preflight PASS); it is development-signed (`get-task-allow` comes from the development profile), so "not debuggable" is verified on the App Store export after A2.
+
+## 15. TestFlight: signing, distribution and real-device acceptance (2026-11-29)
+Build **0.1.0 (1)**, Release, API base URL = the `API_EXPOSURE=tunnel` instance behind a temporary HTTPS tunnel (§14). Internal TestFlight group, owner's iPhone. Evidence: `local-evidence/testflight-a1-2026-11-29/`, `local-evidence/testflight-a4-2026-11-29/` (git-ignored).
+
+### 15.1 Xcode cloud-signing defect (blocked A3) and workaround
+- **Symptom:** Xcode *Validate App*: "Invalid Signature. Code failed to satisfy specified code requirement(s)." Locally, `codesign --verify --strict` on the exported app: "does not satisfy its designated Requirement".
+- **Root cause (reproduced):** with a *cloud-managed* Apple Distribution certificate, Xcode builds the designated requirement itself and passes it to `/usr/bin/codesign` as a process argument (`--requirements …`, with `--signature-size` for remote signing). The developer name in the certificate contains non-ASCII letters. Foundation `Process`/`NSTask` converts argument strings to the decomposed file-system form (NFD): `c3 b6` ("ö") became `6f cc 88`. The stored requirement therefore holds NFD bytes, while the certificate CN is composed (NFC); the byte comparison fails.
+- **Causality:** on the same unmodified binary, a requirement with the NFC name is satisfied and the NFD one fails. Excluded: signature/resource sealing (valid), entitlements, identity, profile, project signing overrides (none).
+- **Workaround (owner-approved):** a **local** Apple Distribution certificate and a manual App Store profile. Xcode then passes no explicit requirement; `codesign` derives it from the certificate (NFC). The re-export satisfies its designated requirement, the executable and all other bundle files are identical to the cloud-signed export, and Xcode validation and upload **passed**.
+- To report to Apple (Feedback Assistant draft kept locally).
+
+### 15.2 Release build checks (independent IPA inspection)
+Apple Distribution (local) → Apple WWDR G3 → Apple Root CA; App Store profile (no devices); `get-task-allow = false`; `beta-reports-active = true`; 0.1.0 (1); HTTPS API URL reachable; 0 Debug probe/diagnostics strings; no `.storekit` file; ATS only `NSAllowsLocalNetworking`. Export compliance: the app uses only Apple OS encryption (HTTPS, Keychain, StoreKit) → "None of the algorithms mentioned above"; `ITSAppUsesNonExemptEncryption = NO` added to `Info.plist` for **future** builds (build 1 was answered in App Store Connect).
+
+### 15.3 TestFlight acceptance (real device, Apple Sandbox via TestFlight)
+| ID | Scenario | Status | Evidence (observed) |
+|---|---|---|---|
+| TF-01 | Install via TestFlight; register a new account over HTTPS | **PASS** | user created + session (13:12:24 UTC); wallet all 0. The build's only API URL is the tunnel to the `API_EXPOSURE=tunnel` instance (verified in the IPA); requests are not logged per instance |
+| TF-02 | Paywall in the Release build | **PASS** | owner: App Store prices on Credits and Subscription tabs, Basic free-trial message, no mock picker / ad section / diagnostics; backend: 0 transactions, ledger rows, syncs, notifications |
+| TF-03 | Credits S (5,000) | **PASS** (UX defect F-M3-06) | `ONE_TIME_CHARGE` v2.0 → gateway 200 → FULFILLED (notification first); app syncs ×2 `ALREADY_FULFILLED` with transaction id; exactly one purchase and one `PURCHASE_GRANT +5000`; account token matches; wallet 5,000 confirmed on device |
+| TF-04 | Basic Weekly with free trial | **PASS** | `SUBSCRIBED/INITIAL_BUY` v2.0 → `TRIAL_STARTED`; `offerType 1 / FREE_TRIAL`; trial redemption `APPLE_VERIFIED`; one `+1000`; app syncs duplicates; trial ends **2026-11-30 13:27:29 UTC** (TestFlight: 1 day) |
+| TF-05 | Trial → paid conversion with the app closed (F-M3-04 path) | **PENDING** | app closed since 2026-11-29 13:30:09 UTC; expected `DID_RENEW` before the start → `RENEWAL_SCHEDULED` → `TRIAL_CONVERTED` (−1,000 `PERIOD_ENDED`, +3,000) after it, 0 app syncs |
+| TF-06 | Upgrade (optional) | NOT RUN | skipped so TF-05 tests the trial conversion |
+| TF-07 | Cancel auto-renew → expiry | **PENDING** | after TF-05 |
+| TF-08 | Restore Purchases | **PENDING** | after TF-05 |
+| TF-09 | Security through the public tunnels | **PASS** | 12 dev/mock/reward routes 404; protected routes 401 without session; forged/malformed notifications 400; notification tunnel serves only the gateway; TLS valid; loopback-only ports; `/auth` rate limit with spoofed `X-Forwarded-For` (§14) |
+| TF-10 | Ledger integrity | **PASS (baseline 2026-11-29 13:30 UTC)** / final **PENDING** | balance = SUM(ledger) for every bucket; 0 negative; 0 double grants; 0 overdue schedules |
+
+### 15.4 Defect F-M3-06 (open in build 1; fixed in code)
+- **Observed (TF-03):** a first, successful purchase showed "Already added." because Apple's notification fulfilled it ~1.5 s before the app's own sync, which correctly returned `ALREADY_FULFILLED`. Credits were correct.
+- **Fix (iOS only, no backend change):** deliveries carry a context (`purchase` vs `redelivery`). For a purchase just made, `ALREADY_FULFILLED`/`IGNORED_DUPLICATE_TRANSACTION` → "Purchase complete. Your credits are in your wallet." / "…Your subscription is active."; Restore and background re-deliveries keep "Already added."
+- **Tests:** 5 new unit tests (notification-first consumable and subscription, client-first `FULFILLED`, re-delivery, paywall + Plan tab); mutation (purchase branch disabled) caught by 3 of them. iOS unit run: 70 tests, 69 passed, 1 skipped.
+- **Not verified on TestFlight:** build 1 predates the fix; verification needs a future build.
 

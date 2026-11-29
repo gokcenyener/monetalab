@@ -95,3 +95,10 @@ Ready: Release preflight passes with an HTTPS URL (validation archive only); `AP
 
 Order: A1 → write `ios/Config/Local.Release.xcconfig` with the A1 URL → `ios/scripts/testflight-preflight.sh <build>` (must show no FAIL) → A2 + A3 in Organizer → A4 → test on the TestFlight install. The A1 tunnel must stay up for the whole session (the URL is compiled into the build; a new tunnel needs a new build).
 
+### 7d. Lessons from the first real TestFlight run (2026-11-29)
+- **Signing:** if the developer name contains non-ASCII letters, Xcode's *cloud-managed* Apple Distribution certificate produces an app that fails validation ("Code failed to satisfy specified code requirement(s)"; root cause in `docs/m3-verification.md` §15.1). Create a **local** Apple Distribution certificate (Xcode → Settings → Accounts → Manage Certificates → + Apple Distribution) and an App Store profile for it, export with manual signing, and check before uploading: `codesign --verify --deep --strict --verbose=4 MonetaLab.app` must say "satisfies its Designated Requirement". Keep the private key out of the repository.
+- **Quick tunnels** stop working when the Mac sleeps or the network drops and do not come back under the same hostname. Keep the Mac awake and on power (`caffeinate`, lid open) for the whole session. A new API tunnel means a new build; a new notification tunnel means updating the **Sandbox Server URL**, which took about 5 minutes to take effect (Apple delivered to the old URL meanwhile).
+- **Export:** Xcode exports into a dated subfolder and may manage the build number; check the IPA's `CFBundleVersion` before uploading.
+- **Export compliance:** the app uses only Apple OS encryption → "None of the algorithms mentioned above"; future builds declare `ITSAppUsesNonExemptEncryption = NO`.
+- **TestFlight Sandbox:** purchases are free; the Basic 3-day trial ran for 1 day; Apple sends `ONE_TIME_CHARGE` for consumables and `SUBSCRIBED`/`DID_RENEW`/… for subscriptions to the Sandbox URL.
+
