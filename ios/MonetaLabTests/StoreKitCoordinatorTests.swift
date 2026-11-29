@@ -128,6 +128,72 @@ final class StoreKitCoordinatorTests: XCTestCase {
         XCTAssertEqual(c.lastMessage, "Renewal confirmed. Its credits are added when the new period starts.")
     }
 
+    // MARK: F-M3-06 purchase message when Apple's notification fulfilled the purchase first
+
+    func testNotificationFirstConsumablePurchaseSaysCompleteNotAlreadyAdded() async {
+        // Real TestFlight TF-03: ONE_TIME_CHARGE reached the server ~1.5 s before the app; the app's sync got ALREADY_FULFILLED.
+        let c = await coordinator()
+        let wallet = wallet(5000)
+        store.purchaseResults = [.success(.success(.verified(Self.tx("n1"))))]
+        api.appleSyncResults = [.success(FakeAPI.appleResponse("ALREADY_FULFILLED", credits: 0, wallet: wallet))]
+        let outcome = await c.buy(productID: "dev.monetalab.qa.credits.5000")
+        guard case .delivered = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(c.lastMessage, "Purchase complete. Your credits are in your wallet.")
+        XCTAssertNotEqual(c.lastMessage, "Already added.")
+        XCTAssertEqual(store.finished, ["n1"], "still finished: the server durably owns it")
+        XCTAssertEqual(wallets.last, wallet, "the wallet shown is the server's")
+    }
+
+    func testNotificationFirstSubscriptionPurchaseSaysSubscriptionActive() async {
+        let c = await coordinator()
+        store.purchaseResults = [.success(.success(.verified(Self.tx("s1", product: "dev.monetalab.qa.sub.basic.weekly", subscription: true))))]
+        api.appleSyncResults = [.success(FakeAPI.appleResponse("IGNORED_DUPLICATE_TRANSACTION", credits: 0, wallet: wallet(0), type: "SUBSCRIPTION"))]
+        _ = await c.buy(productID: "dev.monetalab.qa.sub.basic.weekly")
+        XCTAssertEqual(c.lastMessage, "Purchase complete. Your subscription is active.")
+    }
+
+    func testClientFirstPurchaseStillReportsTheCreditsAdded() async {
+        let c = await coordinator()
+        store.purchaseResults = [.success(.success(.verified(Self.tx("c1"))))]
+        api.appleSyncResults = [.success(FakeAPI.appleResponse("FULFILLED", credits: 5000, wallet: wallet(5000)))]
+        _ = await c.buy(productID: "dev.monetalab.qa.credits.5000")
+        XCTAssertEqual(c.lastMessage, "Added \(5000.credits) credits.", "locale-formatted, as the app shows it")
+        XCTAssertEqual(store.finished, ["c1"])
+    }
+
+    func testRedeliveryOfAnAlreadyFulfilledPurchaseStillSaysAlreadyAdded() async {
+        // Restore, Transaction.updates and unfinished transactions keep the original meaning.
+        let c = await coordinator()
+        api.appleSyncResults = [.success(FakeAPI.appleResponse("ALREADY_FULFILLED", credits: 0, wallet: wallet(5000)))]
+        _ = await c.deliver(.verified(Self.tx("r1")))
+        XCTAssertEqual(c.lastMessage, "Already added.")
+        api.appleSyncResults = [.success(FakeAPI.appleResponse("IGNORED_DUPLICATE_TRANSACTION", credits: 0, wallet: wallet(5000), type: "SUBSCRIPTION"))]
+        _ = await c.deliver(.verified(Self.tx("r3", subscription: true)), context: .redelivery)
+        XCTAssertEqual(c.lastMessage, "Already added.")
+        XCTAssertEqual(StoreKitPurchaseCoordinator.describe(FakeAPI.appleResponse("ALREADY_FULFILLED", credits: 0, wallet: wallet(1))), "Already added.",
+                       "the default context is redelivery")
+    }
+
+    func testPaywallAndPlanTabShowTheCompletionMessageForANotificationFirstPurchase() async {
+        let c = await coordinator()
+        let paywall = PaywallModel(required: nil, api: api, token: { "tok" }, onUnauthenticated: {}, storeKit: c)
+        paywall.selectedPackageId = "CREDITS_S"
+        store.productsResult = [StoreProduct(id: "dev.monetalab.qa.credits.5000", displayName: "S", displayPrice: "$1", kind: .consumable, introOffer: nil)]
+        await c.loadProducts()
+        store.purchaseResults = [.success(.success(.verified(Self.tx("p1"))))]
+        api.appleSyncResults = [.success(FakeAPI.appleResponse("ALREADY_FULFILLED", credits: 0, wallet: wallet(5000)))]
+        let w = await paywall.continueTapped()
+        XCTAssertEqual(w?.balances.consumable, 5000)
+        XCTAssertEqual(paywall.message?.hasPrefix("Purchase complete. Your credits are in your wallet."), true, paywall.message ?? "nil")
+
+        let plan = SubscriptionModel(api: api, token: { "tok" }, onWallet: { _ in }, onUnauthenticated: {}, makeId: { "id" })
+        plan.storeKit = c
+        store.purchaseResults = [.success(.success(.verified(Self.tx("p2", product: "dev.monetalab.qa.sub.basic.weekly", subscription: true))))]
+        api.appleSyncResults = [.success(FakeAPI.appleResponse("IGNORED_DUPLICATE_TRANSACTION", credits: 0, wallet: wallet(0), type: "SUBSCRIPTION"))]
+        await plan.purchase(planId: "BASIC_WEEKLY")
+        XCTAssertEqual(plan.message, "Purchase complete. Your subscription is active.")
+    }
+
     func testAnotherAccountsPurchaseIsRejectedNotFinishedAndGrantsNothing() async {
         let c = await coordinator()
         api.appleSyncResults = [.failure(.server(status: 409, code: "APPLE_PURCHASE_OWNED_BY_ANOTHER_ACCOUNT", message: "This purchase belongs to a different MonetaLab account"))]

@@ -12,6 +12,10 @@
 	<!-- Shown by iOS the first time a physical iPhone connects to the development backend on the Mac. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MonetaLab connects to its development server on your local network.</string>
+	<!-- Export compliance (App Store Connect): the app uses only encryption provided by Apple's OS (HTTPS via URLSession,
+	     Keychain, StoreKit verification); no bundled crypto libraries or own algorithms (checked 2026-11-29). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<!-- Backend URL from the MONETALAB_API_BASE_URL build setting: Config/Debug.xcconfig (+ optional git-ignored
 	     Config/Local.xcconfig for a physical iPhone); Release is fixed to loopback in the project. -->
 	<key>MonetaLabAPIBaseURL</key>

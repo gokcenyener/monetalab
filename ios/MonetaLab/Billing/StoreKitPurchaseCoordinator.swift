@@ -27,6 +27,14 @@ final class StoreKitPurchaseCoordinator: ObservableObject {
         case failed(String)
     }
 
+    /// Why a transaction is being delivered to the server. Only the message differs; fulfillment and finishing do not.
+    enum DeliveryContext: Equatable {
+        /// The customer just completed this purchase in the app (`Product.purchase` returned success).
+        case purchase
+        /// Restore, `Transaction.updates`, or an unfinished transaction from an earlier launch.
+        case redelivery
+    }
+
     @Published private(set) var account: AppleAccount?
     /// StoreKit `Product` data, keyed by App Store product id. Only what StoreKit returned: the backend catalog
     /// (names, credits) is separate and never supplies a price.
@@ -137,7 +145,7 @@ final class StoreKitPurchaseCoordinator: ObservableObject {
             lastMessage = "Purchase cancelled. Your balance is unchanged."
             return .cancelled
         case let .success(event):
-            return await deliver(event)
+            return await deliver(event, context: .purchase)
         }
     }
 
@@ -162,7 +170,7 @@ final class StoreKitPurchaseCoordinator: ObservableObject {
 
     /// Sends one StoreKit transaction to the server and finishes it only when the server says so.
     @discardableResult
-    func deliver(_ event: StoreTransactionEvent) async -> Outcome {
+    func deliver(_ event: StoreTransactionEvent, context: DeliveryContext = .redelivery) async -> Outcome {
         guard case let .verified(transaction) = event else {
             lastMessage = "The App Store could not verify a purchase. It was not used."
             return .failed("unverified")
@@ -178,7 +186,7 @@ final class StoreKitPurchaseCoordinator: ObservableObject {
                 undelivered.remove(transaction.id)
             }
             onWallet(response.wallet)
-            lastMessage = Self.describe(response)
+            lastMessage = Self.describe(response, context: context)
             return .delivered(response)
         } catch APIError.unauthenticated {
             onUnauthenticated()
@@ -195,9 +203,16 @@ final class StoreKitPurchaseCoordinator: ObservableObject {
         }
     }
 
-    static func describe(_ r: AppleTransactionResponse) -> String {
+    /// F-M3-06: for a purchase the customer has just made, "already fulfilled" usually means Apple's server notification
+    /// reached MonetaLab first and the server already added it (idempotent, nothing granted twice). That is a successful
+    /// purchase, not a repeat, so it is not described as "Already added." Re-deliveries (restore, updates) keep that text.
+    static func describe(_ r: AppleTransactionResponse, context: DeliveryContext = .redelivery) -> String {
         switch r.result {
         case "FULFILLED": return "Added \(r.creditsGranted.credits) credits."
+        case "ALREADY_FULFILLED" where context == .purchase, "IGNORED_DUPLICATE_TRANSACTION" where context == .purchase:
+            return r.productType == "SUBSCRIPTION"
+                ? "Purchase complete. Your subscription is active."
+                : "Purchase complete. Your credits are in your wallet."
         case "ALREADY_FULFILLED", "IGNORED_DUPLICATE_TRANSACTION": return "Already added."
         case "TRIAL_STARTED": return "Free trial started. \(r.creditsGranted.credits) credits added."
         case "TRIAL_STARTED_NOT_FUNDED": return "Free trial started. Trial credits were already used on this account."

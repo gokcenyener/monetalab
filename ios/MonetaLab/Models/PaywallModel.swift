@@ -263,7 +263,7 @@ final class PaywallModel: ObservableObject {
         switch outcome {
         case let .delivered(response):
             subscriptionState = SubscriptionStateResponse(subscription: response.subscription, trial: response.trial, wallet: response.wallet)
-            message = StoreKitPurchaseCoordinator.describe(response)
+            message = StoreKitPurchaseCoordinator.describe(response, context: .purchase)
             appendShortfall(response.wallet)
             await refreshAdEligibility()
             return response.wallet
